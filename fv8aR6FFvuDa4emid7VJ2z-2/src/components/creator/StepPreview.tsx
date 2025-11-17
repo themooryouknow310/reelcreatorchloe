@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Download, RefreshCw, Share2, CheckCircle2, Clock, Hash, MessageSquare } from 'lucide-react';
+import { Progress } from '@/components/ui/progress';
+import { Download, RefreshCw, Share2, CheckCircle2, Clock, Hash, MessageSquare, Film, FileJson } from 'lucide-react';
 import { ReelData } from '../sections/ReelCreator';
 import { toast } from 'sonner';
+import { getVideoRenderer, RenderProgress } from '@/lib/videoRenderer';
 
 interface StepPreviewProps {
   data: ReelData;
@@ -13,11 +15,59 @@ interface StepPreviewProps {
 
 export default function StepPreview({ data, onBack, onRestart }: StepPreviewProps) {
   const [showSuccess, setShowSuccess] = useState(false);
+  const [isRendering, setIsRendering] = useState(false);
+  const [renderProgress, setRenderProgress] = useState<RenderProgress | null>(null);
+  const [renderedVideoUrl, setRenderedVideoUrl] = useState<string | null>(null);
 
-  const handleExport = () => {
-    // Simulate export process
-    toast.success('Exporting reel data...');
-    
+  const handleRenderVideo = async () => {
+    if (!data.videos || data.videos.length === 0) {
+      toast.error('No videos selected', {
+        description: 'Please select at least one video clip'
+      });
+      return;
+    }
+
+    setIsRendering(true);
+    setRenderProgress({
+      stage: 'downloading',
+      progress: 0,
+      message: 'Initializing video renderer...'
+    });
+
+    try {
+      const renderer = getVideoRenderer();
+
+      const videoBlob = await renderer.renderReel(data, (progress) => {
+        setRenderProgress(progress);
+      });
+
+      // Create download URL
+      const url = URL.createObjectURL(videoBlob);
+      setRenderedVideoUrl(url);
+
+      // Auto-download the video
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `reel-${Date.now()}.mp4`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+      setShowSuccess(true);
+      toast.success('Video rendered successfully!', {
+        description: 'Your viral-ready reel is ready to post'
+      });
+    } catch (error) {
+      console.error('Rendering error:', error);
+      toast.error('Failed to render video', {
+        description: error instanceof Error ? error.message : 'Please try again'
+      });
+    } finally {
+      setIsRendering(false);
+    }
+  };
+
+  const handleExportJSON = () => {
     // Create a downloadable JSON file with all the reel data
     const reelJSON = JSON.stringify(data, null, 2);
     const blob = new Blob([reelJSON], { type: 'application/json' });
@@ -30,13 +80,9 @@ export default function StepPreview({ data, onBack, onRestart }: StepPreviewProp
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
 
-    setShowSuccess(true);
-    
-    setTimeout(() => {
-      toast.success('Reel data exported successfully!', {
-        description: 'Use this data with your video editing software'
-      });
-    }, 500);
+    toast.success('Reel data exported successfully!', {
+      description: 'Use this data with your video editing software'
+    });
   };
 
   const copyToClipboard = (text: string, label: string) => {
@@ -62,36 +108,139 @@ export default function StepPreview({ data, onBack, onRestart }: StepPreviewProp
         </div>
 
         <Card className="glass-effect p-8 mb-8">
-          <h3 className="text-xl font-bold mb-4">Next Steps</h3>
-          <ol className="text-left space-y-3 text-muted-foreground">
-            <li className="flex items-start gap-3">
-              <span className="flex-shrink-0 w-6 h-6 rounded-full bg-brand-gradient flex items-center justify-center text-white text-sm font-bold">1</span>
-              <span>Import your selected Pexels videos into your video editor (CapCut, Premiere Pro, etc.)</span>
-            </li>
-            <li className="flex items-start gap-3">
-              <span className="flex-shrink-0 w-6 h-6 rounded-full bg-brand-gradient flex items-center justify-center text-white text-sm font-bold">2</span>
-              <span>Add the hook text as an overlay in the first 0.5-3 seconds (large, bold font)</span>
-            </li>
-            <li className="flex items-start gap-3">
-              <span className="flex-shrink-0 w-6 h-6 rounded-full bg-brand-gradient flex items-center justify-center text-white text-sm font-bold">3</span>
-              <span>Cut your clips every 2-3 seconds for optimal pacing</span>
-            </li>
-            <li className="flex items-start gap-3">
-              <span className="flex-shrink-0 w-6 h-6 rounded-full bg-brand-gradient flex items-center justify-center text-white text-sm font-bold">4</span>
-              <span>Add captions throughout (30%+ watch on mute!)</span>
-            </li>
-            <li className="flex items-start gap-3">
-              <span className="flex-shrink-0 w-6 h-6 rounded-full bg-brand-gradient flex items-center justify-center text-white text-sm font-bold">5</span>
-              <span>Export in 1080x1920 (9:16 vertical) at 30fps</span>
-            </li>
-            <li className="flex items-start gap-3">
-              <span className="flex-shrink-0 w-6 h-6 rounded-full bg-brand-gradient flex items-center justify-center text-white text-sm font-bold">6</span>
-              <span>Post with your generated caption and hashtags!</span>
-            </li>
-          </ol>
+          <h3 className="text-xl font-bold mb-4">Your Reel is Ready!</h3>
+          <div className="space-y-4 text-muted-foreground">
+            <p className="text-lg">
+              Your video has been professionally edited with:
+            </p>
+            <ul className="space-y-2 ml-4">
+              <li className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-green-500" />
+                <span>Hook text overlay in the first 3 seconds</span>
+              </li>
+              <li className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-green-500" />
+                <span>Clips trimmed to 3 seconds each for optimal pacing</span>
+              </li>
+              <li className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-green-500" />
+                <span>Smooth transitions between clips</span>
+              </li>
+              <li className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-green-500" />
+                <span>Fade in/out effects</span>
+              </li>
+              <li className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-green-500" />
+                <span>1080x1920 vertical format (9:16)</span>
+              </li>
+            </ul>
+            <div className="pt-4 border-t border-white/10">
+              <p className="font-semibold mb-2">Ready to post!</p>
+              <ol className="text-left space-y-2 text-sm">
+                <li className="flex items-start gap-2">
+                  <span className="flex-shrink-0 w-5 h-5 rounded-full bg-brand-gradient flex items-center justify-center text-white text-xs font-bold">1</span>
+                  <span>Copy your caption and hashtags below</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="flex-shrink-0 w-5 h-5 rounded-full bg-brand-gradient flex items-center justify-center text-white text-xs font-bold">2</span>
+                  <span>Upload the video to Instagram or TikTok</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="flex-shrink-0 w-5 h-5 rounded-full bg-brand-gradient flex items-center justify-center text-white text-xs font-bold">3</span>
+                  <span>Paste your caption, hashtags, and CTA</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="flex-shrink-0 w-5 h-5 rounded-full bg-brand-gradient flex items-center justify-center text-white text-xs font-bold">4</span>
+                  <span>Post and watch it go viral!</span>
+                </li>
+              </ol>
+            </div>
+          </div>
         </Card>
 
+        {/* Video Preview if rendered */}
+        {renderedVideoUrl && (
+          <Card className="glass-effect p-6 mb-8">
+            <h3 className="text-xl font-bold mb-4 text-center">Preview Your Reel</h3>
+            <div className="max-w-sm mx-auto">
+              <div className="aspect-[9/16] rounded-lg overflow-hidden bg-black">
+                <video
+                  src={renderedVideoUrl}
+                  controls
+                  className="w-full h-full object-contain"
+                  playsInline
+                >
+                  Your browser does not support the video tag.
+                </video>
+              </div>
+            </div>
+          </Card>
+        )}
+
+        {/* Caption and Hashtags for easy copying */}
+        <div className="grid md:grid-cols-2 gap-4 mb-8">
+          <Card className="glass-effect p-6">
+            <div className="flex items-center gap-2 mb-3">
+              <MessageSquare className="w-5 h-5 text-brand-purple" />
+              <h4 className="font-semibold">Caption</h4>
+            </div>
+            <div className="bg-white/5 rounded-lg p-4 mb-3 max-h-32 overflow-y-auto">
+              <p className="whitespace-pre-wrap text-sm">{data.caption}</p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => copyToClipboard(data.caption, 'Caption')}
+              className="w-full border-white/20"
+            >
+              Copy Caption
+            </Button>
+          </Card>
+
+          <Card className="glass-effect p-6">
+            <div className="flex items-center gap-2 mb-3">
+              <Hash className="w-5 h-5 text-brand-pink" />
+              <h4 className="font-semibold">Hashtags</h4>
+            </div>
+            <div className="flex flex-wrap gap-2 mb-3">
+              {data.hashtags.map((tag) => (
+                <span
+                  key={tag}
+                  className="px-2 py-1 bg-brand-gradient rounded-full text-xs text-white"
+                >
+                  #{tag}
+                </span>
+              ))}
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => copyToClipboard(data.hashtags.map(t => `#${t}`).join(' '), 'Hashtags')}
+              className="w-full border-white/20"
+            >
+              Copy Hashtags
+            </Button>
+          </Card>
+        </div>
+
         <div className="flex flex-col sm:flex-row gap-4 justify-center">
+          {renderedVideoUrl && (
+            <Button
+              size="lg"
+              variant="outline"
+              onClick={() => {
+                const link = document.createElement('a');
+                link.href = renderedVideoUrl;
+                link.download = `reel-${Date.now()}.mp4`;
+                link.click();
+              }}
+              className="border-white/20"
+            >
+              <Download className="w-5 h-5 mr-2" />
+              Download Again
+            </Button>
+          )}
           <Button
             size="lg"
             onClick={onRestart}
@@ -239,22 +388,66 @@ export default function StepPreview({ data, onBack, onRestart }: StepPreviewProp
         </div>
       </div>
 
+      {/* Rendering Progress */}
+      {isRendering && renderProgress && (
+        <Card className="glass-effect p-6 bg-gradient-to-br from-purple-900/30 to-pink-900/30">
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <Film className="w-6 h-6 text-brand-purple animate-pulse" />
+                <div>
+                  <h4 className="font-semibold">Rendering Your Viral Reel</h4>
+                  <p className="text-sm text-muted-foreground">{renderProgress.message}</p>
+                </div>
+              </div>
+              <span className="text-2xl font-bold text-brand-purple">
+                {Math.round(renderProgress.progress)}%
+              </span>
+            </div>
+            <Progress value={renderProgress.progress} className="h-2" />
+            <p className="text-xs text-muted-foreground text-center">
+              This may take a few minutes depending on your video length...
+            </p>
+          </div>
+        </Card>
+      )}
+
       {/* Action Buttons */}
       <div className="flex flex-col sm:flex-row gap-4 justify-center pt-6">
         <Button
           variant="outline"
           onClick={onBack}
+          disabled={isRendering}
           className="border-white/20"
         >
           Back to Edit
         </Button>
         <Button
           size="lg"
-          onClick={handleExport}
+          onClick={handleRenderVideo}
+          disabled={isRendering}
           className="bg-brand-gradient hover:opacity-90 text-white"
         >
-          <Download className="w-5 h-5 mr-2" />
-          Export Reel Data
+          {isRendering ? (
+            <>
+              <Film className="w-5 h-5 mr-2 animate-spin" />
+              Rendering...
+            </>
+          ) : (
+            <>
+              <Film className="w-5 h-5 mr-2" />
+              Render Video
+            </>
+          )}
+        </Button>
+        <Button
+          variant="outline"
+          onClick={handleExportJSON}
+          disabled={isRendering}
+          className="border-white/20"
+        >
+          <FileJson className="w-5 h-5 mr-2" />
+          Export JSON
         </Button>
       </div>
 
